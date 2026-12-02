@@ -1,9 +1,11 @@
 """Command discovery and routing. A command is an executable file."""
 import os
+import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
 _DESCRIPTION_PREFIX = "# description:"
+_URL_RE = re.compile(r"^\s*https?://", re.IGNORECASE)
 
 
 @dataclass
@@ -26,25 +28,34 @@ def read_description(path: str) -> str:
     return ""
 
 
-def discover(dirs: List[str]) -> Dict[str, Command]:
-    """Scan dirs in order; later dirs override earlier on name collision."""
+def discover(directory: str) -> Dict[str, Command]:
+    """Every executable file (or symlink to one) in directory is a command."""
     commands: Dict[str, Command] = {}
-    for d in dirs:
-        if not os.path.isdir(d):
-            continue
-        for name in sorted(os.listdir(d)):
-            path = os.path.join(d, name)
-            if not os.path.isfile(path) or not os.access(path, os.X_OK):
-                continue
+    if not os.path.isdir(directory):
+        return commands
+    for name in sorted(os.listdir(directory)):
+        path = os.path.join(directory, name)
+        if os.path.isfile(path) and os.access(path, os.X_OK):
             commands[name] = Command(name, path, read_description(path))
     return commands
 
 
+def route_text(text: str, commands: Dict[str, Command]) -> str:
+    """A pasted link becomes `url <link>`, but only when a `url` command is installed."""
+    if "url" in commands and _URL_RE.match(text):
+        return f"url {text.strip()}"
+    return text
+
+
 def resolve(text: str, commands: Dict[str, Command]) -> Optional[Tuple[Command, List[str]]]:
+    """First word = command; one leading `/` and a trailing `@botname` are ignored."""
     parts = text.strip().split()
     if not parts:
         return None
-    cmd = commands.get(parts[0])
+    name = parts[0]
+    if name.startswith("/"):
+        name = name[1:].split("@", 1)[0]
+    cmd = commands.get(name)
     if cmd is None:
         return None
     return cmd, parts[1:]

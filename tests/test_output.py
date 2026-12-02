@@ -1,13 +1,6 @@
 import pytest
-from core.output import looks_like_url, sanitise, chunk, send_output
+from core.output import sanitise, chunk, send_output, empty_reply
 from tests.conftest import FakeMessage
-
-
-def test_looks_like_url():
-    assert looks_like_url("https://example.com")
-    assert looks_like_url("  http://x.y")
-    assert not looks_like_url("hello world")
-    assert not looks_like_url("ftp://x")
 
 
 def test_sanitise_strips_control_chars_but_keeps_newline_tab():
@@ -22,10 +15,14 @@ def test_chunk_splits_long_text():
 
 
 def test_chunk_empty_returns_placeholder():
-    assert chunk("") == ["[no text returned]"]
+    assert chunk("") == ["(no output)"]
 
 
 async def test_send_output_replies_in_chunks():
     msg = FakeMessage()
     await send_output(msg, "hello", max_len=100)
     assert msg.replies == ["hello"]
+
+
+def test_empty_reply_says_so_plainly():
+    assert empty_reply("tunnel") == "tunnel: done, no output"

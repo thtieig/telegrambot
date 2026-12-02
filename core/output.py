@@ -1,14 +1,13 @@
-"""Telegram output helpers: URL detection, control-char stripping, chunking."""
-import re
+"""Telegram output helpers: control-char stripping, chunking."""
 import unicodedata
 from typing import List
 
 CHUNK_SIZE = 3500
-_URL_RE = re.compile(r"^\s*https?://", re.IGNORECASE)
 
 
-def looks_like_url(text: str) -> bool:
-    return bool(_URL_RE.match(text))
+def empty_reply(name: str) -> str:
+    """What the user sees when a command printed nothing (a bug in that command)."""
+    return f"{name}: done, no output"
 
 
 def sanitise(text: str) -> str:
@@ -21,7 +20,7 @@ def sanitise(text: str) -> str:
 
 def chunk(text: str, max_len: int = CHUNK_SIZE) -> List[str]:
     if not text:
-        return ["[no text returned]"]
+        return ["(no output)"]
 
     chunks: List[str] = []
     buffer: List[str] = []

@@ -30,10 +30,3 @@ bot_token = 'YOUR_TELEGRAM_BOT_TOKEN'
 
 # Logging configuration
 log_level = 'INFO'  # Options: DEBUG, INFO, WARNING, ERROR, CRITICAL
-
-# Email configuration (mandatory to use the "exec" function)
-recipient_email = 'your_email@example.com'  # Email address to receive the password
-email_address = 'your_smtp_email@example.com'  # Your email address to send emails
-email_password = ''  # Your email password for SMTP authentication
-smtp_server = 'smtp.example.com'  # Your SMTP server address
-smtp_port = 587  # Your SMTP server port (usually 587 for TLS)

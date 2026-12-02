@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Modular Telegram Bot — runs scripts from builtin/ and scripts/."""
+"""Telegram bot: auth, find a command in scripts/, run it, reply (text or buttons), help."""
 import os
 import logging
 import asyncio
@@ -12,13 +12,11 @@ from telegram.ext import ApplicationBuilder, CallbackQueryHandler, ContextTypes,
 from config import bot_token, id_a, username, log_level
 from core.auth import AuthManager
 from core import commands as registry
-from core.output import send_output, looks_like_url, sanitise, chunk
+from core.output import send_output, sanitise, chunk, empty_reply
 from core import rich
 from core.runner import run_command
-from core.exec import ExecFeature
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-BUILTIN_DIR = os.path.join(BASE_DIR, "builtin")
 SCRIPTS_DIR = os.path.join(BASE_DIR, "scripts")
 
 logging.basicConfig(
@@ -33,8 +31,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 class TelegramBot:
     def __init__(self):
         self.auth = AuthManager(id_a, username)
-        self.exec_feature = ExecFeature()
-        self.commands = registry.discover([BUILTIN_DIR, SCRIPTS_DIR])
+        self.commands = registry.discover(SCRIPTS_DIR)
         logger.info("Loaded %d commands: %s", len(self.commands), ", ".join(sorted(self.commands)))
 
     async def startup_message(self, app):
@@ -51,14 +48,7 @@ class TelegramBot:
             await message.reply_text("Forbidden access!")
             return
 
-        if self.exec_feature.handles(text):
-            await self.exec_feature.handle(message, text)
-            return
-
-        if looks_like_url(text):
-            text = f"url {text}"
-
-        resolved = registry.resolve(text, self.commands)
+        resolved = registry.resolve(registry.route_text(text, self.commands), self.commands)
         if resolved is None:
             await self.show_help(message)
             return
@@ -90,8 +80,9 @@ class TelegramBot:
             result = run_command([cmd.path] + args, env=env)
             reply = rich.parse(result)
             if reply is None:
-                await send_output(message, result)
+                await send_output(message, result if result.strip() else empty_reply(cmd.name))
             else:
+                reply.text = reply.text if reply.text.strip() else empty_reply(cmd.name)
                 await self.send_rich(reply, message, trigger, query)
         except Exception as e:
             logger.error("Error running %s: %s", cmd.name, e)
@@ -119,12 +110,11 @@ class TelegramBot:
         for name in sorted(self.commands):
             c = self.commands[name]
             lines.append(f"  {name}" + (f" — {c.description}" if c.description else ""))
-        lines.append("  exec <shell command> — run a command (email-verified)")
         await send_output(message, "\n".join(lines))
 
     async def run(self):
         app = ApplicationBuilder().token(bot_token).build()
-        app.add_handler(MessageHandler(filters.TEXT & (~filters.COMMAND), self.handle_message))
+        app.add_handler(MessageHandler(filters.TEXT, self.handle_message))
         app.add_handler(CallbackQueryHandler(self.handle_callback))
         await self.startup_message(app)
         await app.run_polling()
