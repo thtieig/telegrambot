@@ -1,0 +1,13 @@
+#!/bin/bash
+# description: Fetch a web page as plain text: url <https://...> (or paste a link)
+here="$(dirname "$(readlink -f "$0")")"
+if [ $# -eq 0 ]; then
+  echo "Usage: url <https://...> (or just paste a link)"
+  exit 0
+fi
+out="$(python3 "$here/fetch_clean_url.py" "$@" 2>&1)"
+rc=$?
+if [ -z "$out" ]; then
+  [ $rc -eq 0 ] && out="url: the page has no readable text" || out="url: failed (exit $rc)"
+fi
+printf '%s\n' "$out"

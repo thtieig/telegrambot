@@ -1,0 +1,81 @@
+#!/bin/bash
+# description: This host: disk, memory, uptime, logins, top, temp, failed units
+# Output stays phone-width (~40 chars per line).
+
+buttons() {
+  cat <<'JSON'
+#telegram-json
+{"text": "System: pick one", "buttons": [
+ [{"text": "Disk", "cmd": "system disk"}, {"text": "Memory", "cmd": "system mem"}, {"text": "Uptime", "cmd": "system uptime"}],
+ [{"text": "Logins", "cmd": "system logins"}, {"text": "Top", "cmd": "system top"}, {"text": "Temp", "cmd": "system temp"}],
+ [{"text": "Failed units", "cmd": "system failed"}]]}
+JSON
+}
+
+disk() {
+  df -h --output=target,size,used,pcent -x tmpfs -x devtmpfs -x overlay -x squashfs 2>/dev/null \
+    | awk 'NR==1 {printf "%-18s %5s %5s %4s\n", "Mount", "Size", "Used", "Use"; next}
+           {t=$1; if (length(t) > 18) t = "…" substr(t, length(t) - 16); printf "%-18s %5s %5s %4s\n", t, $2, $3, $4}'
+}
+
+mem() {
+  free -h | awk '/^Mem:/  {print "RAM:  " $3 " used of " $2; print "      " $7 " available"}
+                 /^Swap:/ {print "Swap: " $3 " used of " $2}'
+}
+
+up() {
+  uptime -p
+  awk '{print "load: " $1 " " $2 " " $3}' /proc/loadavg
+}
+
+logins() {
+  local who_out
+  who_out="$(who | awk '{d=""; for (i=2; i<=NF; i++) if ($i ~ /^[0-9][0-9][0-9][0-9]-/) {d=$i " " $(i+1); break}
+                         from=($NF ~ /^\(/) ? " " $NF : ""; print $1 " " d from}')"
+  if [ -n "$who_out" ]; then
+    echo "Logged in now:"
+    printf '%s\n' "$who_out"
+  else
+    echo "Nobody is logged in now."
+  fi
+}
+
+top1() {
+  top -b -n1 -w 120 -o %CPU 2>/dev/null | awk '
+    NR==1 {sub(/.*load average: /, ""); print "load: " $0; next}
+    /^ *PID/ {print "  PID  CPU  MEM CMD"; body=1; next}
+    body && n < 15 {printf "%5s %4s %4s %s\n", $1, $9, $10, substr($12, 1, 20); n++}'
+}
+
+temp() {
+  local f=/sys/class/thermal/thermal_zone0/temp
+  if [ -r "$f" ]; then
+    awk '{printf "SoC: %.1f°C\n", $1 / 1000}' "$f"
+  else
+    echo "SoC temperature: n/a"
+  fi
+}
+
+failed() {
+  local out
+  out="$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}')"
+  if [ -n "$out" ]; then
+    echo "Failed units:"
+    printf '%s\n' "$out"
+  else
+    echo "No failed units."
+  fi
+}
+
+case "${1:-}" in
+  "")      buttons ;;
+  disk)    disk ;;
+  mem)     mem ;;
+  uptime)  up ;;
+  logins)  logins ;;
+  top)     top1 ;;
+  temp)    temp ;;
+  failed)  failed ;;
+  *)       echo "Usage: system [disk|mem|uptime|"
+           echo "  logins|top|temp|failed]" ;;
+esac

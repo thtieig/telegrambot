@@ -1,0 +1,7 @@
+# Copy to $TELEGRAMBOT_STATE_DIR/exec.conf, owner = bot user, mode 0600.
+[smtp]
+server = smtp.gmail.com
+port = 587
+user = <sender address>
+password = <gmail app password>
+to = <owner address>

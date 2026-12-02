@@ -5,39 +5,57 @@ executable in a folder and it becomes a command. Authorised users only.
 
 ## How it works
 
-The bot scans two folders on startup and treats every executable file as a command:
+The bot scans `scripts/` on startup and treats every executable file (or symlink to one) as a
+command. `scripts/` is gitignored: your deployment (e.g. Ansible) fills it.
 
-- `builtin/` — universal, zero-config scripts shipped with the bot (`uptime`, `df`, `last`, `mem`, `url`).
-- `scripts/` — your host-specific scripts. Gitignored; managed by your deployment (e.g. Ansible).
+The **filename is the command name**. Anything you type after it is passed as arguments, like a
+shell. `/help` and `/tunnel@YourBot ssh` work too: one leading `/` and a trailing `@botname` are
+ignored. A pasted link runs `url <link>` when a `url` command is installed; any unknown word shows
+the help list. Long output is split into several messages.
 
-The **filename is the command name**. Anything you type after it is passed as
-arguments, exactly like a shell. Output is sent back to Telegram (long output is
-split into multiple messages). On a name clash, `scripts/` wins over `builtin/`.
+| You send          | Bot runs                      |
+|-------------------|-------------------------------|
+| `system disk`     | `scripts/system disk`         |
+| `/help`           | the built-in help list        |
+| `https://x.y`     | `scripts/url https://x.y`     |
 
-Examples:
+## Modules
 
-| You send        | Bot runs                    |
-|-----------------|-----------------------------|
-| `uptime`        | `builtin/uptime`            |
-| `df`            | `builtin/df`                |
-| `restart router`| `scripts/restart router`    |
-| `https://x.y`   | `builtin/url https://x.y`   |
+Reusable commands live in `modules/<name>/`: one or more executables, plus an optional
+`README.md`, `requirements.txt` and `*.example` config. A module is live only when its
+executables are in `scripts/` (symlink them, so a `git pull` updates them). No flags, no config.
 
-## Adding a command
+| Module   | Commands |
+|----------|----------|
+| `system` | `system` (buttons), `system disk\|mem\|uptime\|logins\|top\|temp\|failed` |
+| `url`    | `url <link>` (and pasted links). Needs `modules/url/requirements.txt` |
+| `exec`   | `exec <command>` + `PASSWORD:` (email one-time password). See `modules/exec/README.md` |
 
-1. Create an executable file in `scripts/`:
-   ```bash
-   #!/bin/bash
-   # description: Ping a host
-   exec ping -c 3 "$@"
-   ```
-2. `chmod +x` it.
-3. Restart the bot. Done.
+```bash
+ln -s ../modules/system/system scripts/system
+```
 
-Line 2 (`# description: ...`) is shown in the help listing. It is optional.
+## Command standard
 
-To expose an existing `/usr/local/bin` tool that needs root, add a tiny wrapper
-in `scripts/` that calls it via `sudo`.
+Every command, in `modules/` or deployed into `scripts/`, follows these rules:
+
+1. Name: one lowercase word per area; actions are arguments (`tunnel rdp 30`).
+2. The bare word of a command with actions replies with buttons for them (`#telegram-json`).
+3. Every run prints at least one result line, success or failure. Never silent.
+   (If a command prints nothing, the bot says `<cmd>: done, no output` — a bug to fix.)
+4. Line 2 is `# description: ...` (shown by help).
+5. Actions that cut something off (restart a device, shut down a PC) reached via a button ask
+   [Confirm]/[Cancel] first; typed in full they run directly.
+6. Output must be readable on a phone: short lines, nothing wider than ~40 characters.
+
+Example:
+```bash
+#!/bin/bash
+# description: Ping a host
+ping -c 3 "$1" | tail -2
+```
+`chmod +x`, restart the bot. To expose a root-only tool, add a wrapper that calls it via `sudo`
+and allow exactly that command in sudoers.
 
 ## Buttons (rich output)
 
@@ -80,25 +98,13 @@ cat <<JSON
 JSON
 ```
 
-## The `exec` built-in
-
-`exec <any shell command>` runs an arbitrary command — guarded by email
-verification. The bot emails you a one-time password; reply with
-`PASSWORD: <password>` to run it. Three attempts, then the password expires.
-
-Requires SMTP settings in `config.py`: `recipient_email`, `email_address`,
-`email_password`, `smtp_server`, `smtp_port`.
-
 ## Setup
 
-1. `python3 -m venv .venv && source .venv/bin/activate`
-2. `pip install -r requirements.txt`
-3. Copy `config.py.template` to `config.py` and fill in your bot token,
-   authorised user IDs/usernames, and SMTP details.
-4. `python telegrambot.py`
-
-`requests` and `beautifulsoup4` are required (used by `builtin/url`). `lxml` and
-`readability-lxml` are optional and improve URL parsing.
+1. `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
+   (plus each enabled module's `requirements.txt`).
+2. Copy `config.py.template` to `config.py`: bot token, authorised user IDs and usernames.
+3. Symlink the modules you want into `scripts/`, add your own commands there.
+4. `.venv/bin/python telegrambot.py`
 
 ## Running tests
 
@@ -109,9 +115,9 @@ python -m pytest
 
 ## Sudoers
 
-Commands that need root run via `sudo`. The bot's service user must be allowed
-to run them without a password. The `exec` built-in needs broad sudo by design.
-Configure `/etc/sudoers.d/` accordingly for your scripts.
+Commands that need root run via `sudo`. Allow the bot's service user exactly those commands
+(e.g. `botuser ALL=(root) NOPASSWD: /usr/local/sbin/tool *`), never `ALL`. Only the `exec`
+module needs broad sudo, so enable it only where you accept that.
 
 ## License
 
