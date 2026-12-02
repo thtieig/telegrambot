@@ -1,4 +1,3 @@
 # Core only. Modules list their own (e.g. modules/url/requirements.txt).
 python-telegram-bot>=20.0
-nest_asyncio
 certifi>=2023.0.0

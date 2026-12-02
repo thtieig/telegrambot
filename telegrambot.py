@@ -2,7 +2,6 @@
 """Telegram bot: auth, find a command in scripts/, run it, reply (text or buttons), help."""
 import os
 import logging
-import asyncio
 from datetime import datetime
 
 from telegram import Update
@@ -112,19 +111,13 @@ class TelegramBot:
             lines.append(f"  {name}" + (f" — {c.description}" if c.description else ""))
         await send_output(message, "\n".join(lines))
 
-    async def run(self):
-        app = ApplicationBuilder().token(bot_token).build()
+    def run(self):
+        # run_polling owns the event loop (start, idle, clean stop on SIGTERM): call it directly.
+        app = ApplicationBuilder().token(bot_token).post_init(self.startup_message).build()
         app.add_handler(MessageHandler(filters.TEXT, self.handle_message))
         app.add_handler(CallbackQueryHandler(self.handle_callback))
-        await self.startup_message(app)
-        await app.run_polling()
-
-
-async def main():
-    await TelegramBot().run()
+        app.run_polling()
 
 
 if __name__ == "__main__":
-    import nest_asyncio
-    nest_asyncio.apply()
-    asyncio.run(main())
+    TelegramBot().run()
