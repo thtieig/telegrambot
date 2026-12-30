@@ -41,7 +41,7 @@ class TelegramBot:
         message = update.effective_message
         user = message.from_user
         text = message.text.strip()
-        logger.info("Got command: %s", text)
+        logger.info("Got command: %s", (text.split() or [""])[0])  # the rest can be private
 
         if not self.auth.is_authorised(user.id, user.username, user.is_bot):
             await message.reply_text("Forbidden access!")
